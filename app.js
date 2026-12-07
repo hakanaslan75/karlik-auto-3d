@@ -125,6 +125,10 @@ const windowsEmit = windowsTex.clone(); windowsEmit.needsUpdate = true;
 const PER_ROW = 4, ROW_GAP = 6.2, COL_GAP = 6.6;
 const rows = Math.ceil(CARS.length / PER_ROW);
 const W = 30, H = 4.6, D = Math.max(20, rows * ROW_GAP + 6.5);   // showroom inner size
+// outdoor forecourt where the cars are displayed
+// portrait phones get 2 cars per row (more rows) so the tall screen is used and the cars come out bigger
+const LOT_PER = innerWidth <= 640 && innerHeight > innerWidth ? 2 : PER_ROW, LOT_ROWS = Math.ceil(CARS.length / LOT_PER);
+const LOT_GAP = 6.8, LOT_ROW0 = 5.2, LOT_ROWGAP = 7.2, LOT_Z = LOT_ROW0 + (LOT_ROWS - 1) * LOT_ROWGAP + 5, LOT_W = LOT_PER * LOT_GAP + 4;
 const X0 = -W / 2, X1 = W / 2, ZB = -D, ZF = 0;
 
 // ---------- materials ----------
@@ -195,11 +199,26 @@ for (let iz = 0; ZB + 1.6 + iz * hexDZ < ZF - 1; iz++) for (let ix = -6; ix <= 6
 }
 // actual light sources for the cars (hex LEDs are visual)
 scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x101010, 0.35));
-for (let r = 0; r < rows + 1; r++) for (const x of [-9, 0, 9]) {
-  const l = new THREE.SpotLight(0xffffff, 22, 18, Math.PI / 3.2, 0.7, 1.6);
-  l.position.set(x, H - 0.1, ZB + 3 + r * ROW_GAP); l.target.position.set(x, 0, ZB + 3 + r * ROW_GAP);
-  if (x === 0) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0005; }
-  scene.add(l, l.target);
+for (const x of [-9, 9]) {   // the cars are outside now; the empty room just needs a soft glow
+  const l = new THREE.SpotLight(0xffffff, 18, 16, Math.PI / 2.6, 0.8, 1.6);
+  l.position.set(x, H - 0.1, ZB / 2); l.target.position.set(x, 0, ZB / 2); scene.add(l, l.target);
+}
+// forecourt floodlights: one per car, high on masts, plus one shadow caster over the whole lot
+for (let i = 0; i < CARS.length; i++) {
+  const p = slotPos(i);
+  const l = new THREE.SpotLight(0xfff4e8, 110, 22, Math.PI / 4.6, 0.55, 1.3);
+  l.position.set(p.x, 9, p.z + 2.5); l.target.position.set(p.x, 0, p.z); scene.add(l, l.target);
+}
+{
+  const sh = new THREE.DirectionalLight(0xdfe8ff, 0.9); sh.position.set(-8, 24, LOT_Z + 10); sh.target.position.set(0, 0, LOT_Z / 2);
+  sh.castShadow = true; sh.shadow.mapSize.set(2048, 2048); sh.shadow.bias = -0.0004;
+  Object.assign(sh.shadow.camera, { left: -18, right: 18, top: 14, bottom: -14, near: 1, far: 60 }); scene.add(sh, sh.target);
+}
+// light masts on the forecourt edges (visual)
+for (const x of [-LOT_W / 2 - 0.6, LOT_W / 2 + 0.6]) for (const z of [2.5, LOT_Z - 3]) {
+  box(0.18, 9, 0.18, M.frame, x, 4.5, z);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.5), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e8, emissiveIntensity: 5 }));
+  head.position.set(x - Math.sign(x) * 0.5, 9, z); scene.add(head);
 }
 
 // ---------- glass front + sliding doors ----------
@@ -260,13 +279,19 @@ const pSign2 = pSign.clone(); pSign2.position.z = -0.11; pSign2.rotation.y = Mat
 
 // ---------- street ----------
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), M.asphalt); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; scene.add(ground);
-const walk = new THREE.Mesh(new THREE.PlaneGeometry(120, 7), M.concrete); walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.06, 3.5); walk.receiveShadow = true; scene.add(walk);
-box(120, 0.18, 0.3, M.concrete, 0, 0.09, 7);
+// open-air forecourt in front of the glass: the cars stand out here (z 0 … LOT_Z)
+const walk = new THREE.Mesh(new THREE.PlaneGeometry(120, LOT_Z), new THREE.MeshStandardMaterial({ color: 0x3c4044, roughness: 0.55, metalness: 0.1 }));   // dark, slightly glossy paving: no glare under the floodlights walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.06, LOT_Z / 2); walk.receiveShadow = true; scene.add(walk);
+box(120, 0.18, 0.3, M.concrete, 0, 0.09, LOT_Z);
 const lineMat = new THREE.MeshBasicMaterial({ color: 0xd8d8c8 });
-for (let x = -60; x < 60; x += 6) { const l = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.15), lineMat); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.0, 13); scene.add(l); }
-// street lamps
-for (const x of [-24, -8, 8, 24]) {
-  const g = new THREE.Group(); g.position.set(x, 0, 6.4); scene.add(g);
+for (let x = -60; x < 60; x += 6) { const l = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.15), lineMat); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.0, LOT_Z + 6); scene.add(l); }
+// teal forecourt border + centre walkway to the door
+const edgeMat = new THREE.MeshBasicMaterial({ color: TEAL, transparent: true, opacity: 0.55 });
+for (const [w, d, x, z] of [[LOT_W, 0.08, 0, LOT_Z - 0.6], [0.08, LOT_Z - 1.2, -LOT_W / 2, LOT_Z / 2], [0.08, LOT_Z - 1.2, LOT_W / 2, LOT_Z / 2], [0.06, LOT_Z - 1.2, -1.3, LOT_Z / 2], [0.06, LOT_Z - 1.2, 1.3, LOT_Z / 2]]) {
+  const e = new THREE.Mesh(new THREE.PlaneGeometry(w, d), edgeMat); e.rotation.x = -Math.PI / 2; e.position.set(x, 0.075, z); scene.add(e);
+}
+// street lamps (along the kerb, clear of the cars)
+for (const x of [-36, -22, 22, 36]) {
+  const g = new THREE.Group(); g.position.set(x, 0, LOT_Z - 0.6); scene.add(g);
   box(0.16, 7, 0.16, M.frame, 0, 3.5, 0, g); box(1.6, 0.12, 0.2, M.frame, 0, 7, 0.6, g);
   const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc070, emissiveIntensity: 6 }));
   bulb.position.set(0.5, 6.93, 0.6); g.add(bulb);
@@ -274,8 +299,8 @@ for (const x of [-24, -8, 8, 24]) {
 }
 // trees
 const leaf = new THREE.MeshStandardMaterial({ color: 0x1f3a26, roughness: 1 });
-for (const x of [-30, -16, 16, 30]) {
-  const t = new THREE.Group(); t.position.set(x, 0, 5.2); scene.add(t);
+for (const [x, z] of [[-30, 5], [-20, 3], [24, 9], [32, 4]]) {
+  const t = new THREE.Group(); t.position.set(x, 0, z); scene.add(t);
   box(0.25, 2.2, 0.25, new THREE.MeshStandardMaterial({ color: 0x3b2b1e }), 0, 1.1, 0, t);
   const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 1), leaf); c.position.y = 3.2; c.castShadow = true; t.add(c);
 }
@@ -299,10 +324,11 @@ function bakeEnv() {
 const carRoot = new THREE.Group(); scene.add(carRoot);
 const slots = [];   // { car, group, turntable, ring, label, base }
 function slotPos(i) {
-  const r = Math.floor(i / PER_ROW), c = i % PER_ROW, n = Math.min(PER_ROW, CARS.length - r * PER_ROW);
-  // front row right behind the glass, every car nosed toward the door so the window display reads from the street
-  const x = (c - (n - 1) / 2) * COL_GAP, z = ZF - 7.6 - r * ROW_GAP;
-  const yaw = Math.atan2(0 - x, (ZF + 8) - z);
+  const r = Math.floor(i / LOT_PER), c = i % LOT_PER, n = Math.min(LOT_PER, CARS.length - r * LOT_PER);
+  // outside on the forecourt: two rows, a walkway to the door in the middle, every car nosed toward the street
+  const off = (c - (n - 1) / 2) * LOT_GAP;
+  const x = off + Math.sign(off) * 1.0, z = LOT_ROW0 + r * LOT_ROWGAP;
+  const yaw = Math.atan2(0 - x, 40 - z) * 0.6;
   return { x, z, yaw };
 }
 
@@ -373,7 +399,8 @@ function buildCars(template) {
     const el = document.createElement('div'); el.className = 'tag';
     el.innerHTML = `${car.title}<b>${fmtPrice(car.price)}</b>`;
     el.onclick = () => select(i);
-    const label = new CSS2DObject(el); label.position.set(0, label_y, 0); g.add(label);
+  el.style.visibility = 'hidden'; el.style.pointerEvents = 'none';   // (CSS2DRenderer rewrites display every frame) no name/price tags floating over the cars (details are in the cards and the panel)
+    const label = new CSS2DObject(el); label.position.set(0, car.type === 'moto' ? label_y : 0.3, car.type === 'moto' ? 0 : 3.6); g.add(label);   // cars: on the platform's street-side edge, so the top-down view sees the car
     g.userData.idx = i;
     slots.push({ car, group: g, turntable, ring, ringMat, paints: [p1, p2], label, yaw: p.yaw, stand: model.userData.stand, model,
       len: 4.5, h: model.userData.stand ? 0 : new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y, front: car.glb ? 1 : TEMPLATE_FRONT });
@@ -437,14 +464,24 @@ function stepTween(dt) {
 // ---------- state / UI ----------
 let mode = 'outside', current = -1, viewShift = 0, viewShiftTarget = 0;
 function setInsideLimits(on) {
-  controls.maxDistance = on ? 16 : 70;
+  controls.maxDistance = on ? 75 : 70;
   controls.minDistance = on ? 2.5 : 3;
   controls.maxPolarAngle = on ? Math.PI * 0.47 : Math.PI * 0.49;
+}
+// high, wide shot over the forecourt: far enough back that every car fits, also on a narrow portrait phone
+function overview() {
+  const tgt = new THREE.Vector3(0, 0, LOT_Z / 2 + (innerWidth <= 640 ? 3.5 : 2.5));   // aim a bit in front of the lot centre: the card strip covers the bottom of the screen
+  const hHalf = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+  const halfW = LOT_W / 2 + 1, halfD = LOT_Z / 2 + 3, pitch = LOT_PER < PER_ROW ? 64 : 52;
+  const d = Math.max(halfW / Math.tan(hHalf), halfD * Math.sin(THREE.MathUtils.degToRad(pitch)) * 1.05 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05;
+  const dir = new THREE.Vector3(0, Math.sin(THREE.MathUtils.degToRad(pitch)), Math.cos(THREE.MathUtils.degToRad(pitch)));   // looking down
+  return [tgt.clone().addScaledVector(dir, d).toArray(), tgt.toArray()];
 }
 function enter() {
   $('intro').style.opacity = 0; setTimeout(() => ($('intro').style.display = 'none'), 800);
   doorTarget = 1; mode = 'inside';
-  flyTo([0, 3.5, 2.6], [0, 0.5, -9], 3.0, [0, 2.6, 10]);   // stop at the doorway: whole window display in frame
+  const [op, ot] = overview();
+  flyTo(op, ot, 3.0);   // rise above the forecourt: every car in frame
   setTimeout(() => { $('labels').classList.remove('hide-tags'); $('strip').classList.remove('off'); $('hint').style.opacity = 1; setTimeout(() => ($('hint').style.opacity = 0), 6000); }, 3000);
   setTimeout(() => (doorTarget = 0), 4200);
   setInsideLimits(true);
@@ -459,7 +496,8 @@ function goOutside() {
 function goShowroom() {
   closeDetail();
   if (mode === 'outside') return enter();
-  flyTo([0, 3.5, 2.6], [0, 0.5, -9], 1.6);
+  leaveInspect(); current = -1; viewShiftTarget = 0;
+  const [op, ot] = overview(); flyTo(op, ot, 1.6);
 }
 
 function select(i) {
@@ -470,13 +508,16 @@ function select(i) {
   const side = gp.x >= 0 ? -1 : 1;
   const near = innerWidth <= 640 ? 0.72 : 1;   // phones: come closer, the portrait lens is wider
   const cam = new THREE.Vector3(gp.x + side * 4.8 * near, 2.6 * (near < 1 ? 0.9 : 1), gp.z + 6.8 * near);
-  cam.x = THREE.MathUtils.clamp(cam.x, X0 + 0.8, X1 - 0.8); cam.z = Math.min(cam.z, ZF - 0.8);   // stay inside the glass
+  cam.z = Math.max(cam.z, ZF + 1.2);   // stay in front of the glass
   const dir = new THREE.Vector3(gp.x, 0.8, gp.z).sub(cam).setY(0).normalize();
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
   const shift = 0;
   const tgt = new THREE.Vector3(gp.x, 0.8, gp.z).addScaledVector(right, shift);
   cam.addScaledVector(right, shift);
   flyTo(cam.toArray(), tgt.toArray(), 1.8);
+  // the chosen car alone, straight into 3D: hide the others, orbit limits close around it
+  slots.forEach((o, k) => (o.group.visible = k === current));
+  controls.minDistance = 2.2; controls.maxDistance = 16; controls.maxPolarAngle = Math.PI * 0.47;
   slots.forEach((o, k) => { o.ringMat.emissiveIntensity = k === current ? 4 : 1.2; o.label.element.style.opacity = k === current ? 0 : ''; });
   document.querySelectorAll('.card').forEach((c, k) => c.classList.toggle('on', k === current));
   fillDetail(s.car);
@@ -511,9 +552,7 @@ function viewCar(kind) {
   if (!inside) {   // narrow portrait screens see less side-to-side: step back so the whole car fits
     const k = THREE.MathUtils.clamp(0.74 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect), 1, 1.75);
     pos.sub(tgt).multiplyScalar(k).add(tgt);
-    pos.x = THREE.MathUtils.clamp(pos.x, X0 + 0.7, X1 - 0.7);   // never through the walls / front glass
-    pos.z = THREE.MathUtils.clamp(pos.z, ZB + 0.7, ZF - 0.7);
-    pos.y = Math.min(pos.y, H - 0.3);
+    pos.z = Math.max(pos.z, ZF + 0.7);   // never through the shop front
   }
   setNear(inside ? 0.02 : 0.1);
   slots.forEach((o, k) => (o.group.visible = k === current));   // focus: neighbours would block side views
@@ -524,8 +563,8 @@ function viewCar(kind) {
   flyTo(pos.toArray(), tgt.toArray(), 1.3, inside ? s.turntable.localToWorld(new THREE.Vector3(f * W * 1.2, CH + 0.8, 0)).toArray() : null);
   document.querySelectorAll('#dViews button').forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
 }
-function leaveInspect() {
-  slots.forEach((o) => (o.group.visible = true));
+function leaveInspect(keepFocus) {
+  if (!keepFocus) slots.forEach((o) => (o.group.visible = true));
   if (!viewMode) return; viewMode = ''; setNear(0.1); setInsideLimits(true); $('labels').classList.remove('in-car'); cabinLight.intensity = 0;
   document.querySelectorAll('#dViews button').forEach((b) => b.classList.remove('on'));
 }
@@ -609,10 +648,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObject(carRoot, true)[0];
-  if (!hit) return;
-  let o = hit.object; while (o && o.userData.idx === undefined) o = o.parent;
-  if (o) select(o.userData.idx);
+  for (const hit of ray.intersectObject(carRoot, true)) {   // hidden cars still get ray hits: skip them
+    let o = hit.object; while (o && o.userData.idx === undefined) o = o.parent;
+    if (o && o.visible) { if (o.userData.idx !== current) select(o.userData.idx); return; }
+  }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (mode !== 'inside') return;
