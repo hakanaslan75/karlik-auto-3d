@@ -300,8 +300,9 @@ const carRoot = new THREE.Group(); scene.add(carRoot);
 const slots = [];   // { car, group, turntable, ring, label, base }
 function slotPos(i) {
   const r = Math.floor(i / PER_ROW), c = i % PER_ROW, n = Math.min(PER_ROW, CARS.length - r * PER_ROW);
-  const x = (c - (n - 1) / 2) * COL_GAP, z = ZB + 3.8 + r * ROW_GAP;
-  const yaw = (x === 0 ? 0 : -Math.sign(x) * 0.55) + (r % 2 ? 0.15 : -0.15);
+  // front row right behind the glass, every car nosed toward the door so the window display reads from the street
+  const x = (c - (n - 1) / 2) * COL_GAP, z = ZF - 7.6 - r * ROW_GAP;
+  const yaw = Math.atan2(0 - x, (ZF + 8) - z);
   return { x, z, yaw };
 }
 
@@ -443,7 +444,7 @@ function setInsideLimits(on) {
 function enter() {
   $('intro').style.opacity = 0; setTimeout(() => ($('intro').style.display = 'none'), 800);
   doorTarget = 1; mode = 'inside';
-  flyTo([0, 3.3, -0.8], [0, 0.6, ZB * 0.5], 3.4, [0, 2.2, 9]);
+  flyTo([0, 3.5, 2.6], [0, 0.5, -9], 3.0, [0, 2.6, 10]);   // stop at the doorway: whole window display in frame
   setTimeout(() => { $('labels').classList.remove('hide-tags'); $('strip').classList.remove('off'); $('hint').style.opacity = 1; setTimeout(() => ($('hint').style.opacity = 0), 6000); }, 3000);
   setTimeout(() => (doorTarget = 0), 4200);
   setInsideLimits(true);
@@ -458,7 +459,7 @@ function goOutside() {
 function goShowroom() {
   closeDetail();
   if (mode === 'outside') return enter();
-  flyTo([0, 3.3, -0.8], [0, 0.6, ZB * 0.5], 1.6);
+  flyTo([0, 3.5, 2.6], [0, 0.5, -9], 1.6);
 }
 
 function select(i) {
@@ -469,6 +470,7 @@ function select(i) {
   const side = gp.x >= 0 ? -1 : 1;
   const near = innerWidth <= 640 ? 0.72 : 1;   // phones: come closer, the portrait lens is wider
   const cam = new THREE.Vector3(gp.x + side * 4.8 * near, 2.6 * (near < 1 ? 0.9 : 1), gp.z + 6.8 * near);
+  cam.x = THREE.MathUtils.clamp(cam.x, X0 + 0.8, X1 - 0.8); cam.z = Math.min(cam.z, ZF - 0.8);   // stay inside the glass
   const dir = new THREE.Vector3(gp.x, 0.8, gp.z).sub(cam).setY(0).normalize();
   const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
   const shift = 0;
@@ -663,6 +665,7 @@ loader.load('assets/car.glb', (gltf) => {
   slots.forEach((s) => s.car.glb && loadExact(s));
   const want = CARS.findIndex((c) => '#' + c.id === location.hash);
   if (want >= 0) setTimeout(() => { $('intro').style.display = 'none'; select(want); }, 300);
+  else setTimeout(enter, 900);   // open straight into the showroom: short fly-in through the doors
   $('loader').style.opacity = 0; setTimeout(() => $('loader').remove(), 800);
 }, (p) => { if (p.total) $('bar').style.width = (p.loaded / p.total * 100).toFixed(0) + '%'; },
 (err) => { console.error(err); $('ltxt').textContent = '3D model yüklenemedi: ' + err.message; });
